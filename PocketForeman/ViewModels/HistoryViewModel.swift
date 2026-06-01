@@ -1,5 +1,14 @@
+//
+//  HistoryViewModel.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/21/25.
+//
+
+
 import Foundation
 import SwiftUI
+import Combine
 
 // MARK: - History ViewModel
 @MainActor

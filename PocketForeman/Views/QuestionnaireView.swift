@@ -1,11 +1,21 @@
+//
+//  QuestionnaireView.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/21/25.
+//
+
 import SwiftUI
 import PhotosUI
+import Combine
+import UIKit
 
 // MARK: - Questionnaire View
 struct QuestionnaireView: View {
     @StateObject private var viewModel: QuestionnaireViewModel
     @EnvironmentObject var historyViewModel: HistoryViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var shouldDismissToRoot = false
     
     init(category: DiagnosticCategory) {
         _viewModel = StateObject(wrappedValue: QuestionnaireViewModel(category: category))
@@ -17,15 +27,12 @@ struct QuestionnaireView: View {
                 // Category Header
                 categoryHeader
                 
-                // Questions
                 questionsSection
                 
-                // Error Message
                 if let error = viewModel.errorMessage {
                     errorBanner(error)
                 }
                 
-                // Submit Button
                 submitButton
             }
             .padding()
@@ -40,14 +47,32 @@ struct QuestionnaireView: View {
         }
         .navigationDestination(isPresented: $viewModel.showResult) {
             if let response = viewModel.aiResponse {
-                ResultView(
-                    category: viewModel.category,
-                    aiResponse: response,
-                    onNewDiagnosis: {
-                        viewModel.resetForm()
-                        dismiss()
-                    }
-                )
+                if viewModel.category == .translator {
+                    TranslatorResultView(
+                        originalText: viewModel.responses["trans_input"] ?? "",
+                        translation: response,
+                        onNewTranslation: {
+                            viewModel.resetForm()
+                            shouldDismissToRoot = true
+                        }
+                    )
+                } else {
+                    ResultView(
+                        category: viewModel.category,
+                        aiResponse: response,
+                        onNewDiagnosis: {
+                            viewModel.resetForm()
+                            shouldDismissToRoot = true
+                        }
+                    )
+                }
+            }
+        }
+        .onChange(of: shouldDismissToRoot) { _, newValue in
+            if newValue {
+                // Reset the flag and dismiss to root
+                shouldDismissToRoot = false
+                dismiss()
             }
         }
     }
@@ -129,12 +154,16 @@ struct QuestionnaireView: View {
             HStack(spacing: 12) {
                 if viewModel.isLoading {
                     ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .progressViewStyle(.circular)
+                        .tint(.white)
                 } else {
                     Image(systemName: "paperplane.fill")
                 }
                 
-                Text(viewModel.isLoading ? "Analyzing..." : "Get AI Diagnosis")
+                Text(viewModel.isLoading ? 
+                     (viewModel.category == .translator ? "Translating..." : "Analyzing...") : 
+                     (viewModel.category == .translator ? "Translate to Professional" :
+                      viewModel.category == .general ? "AI Service Recommendations" : "Get AI Foreman Input"))
                     .font(.headline)
             }
             .frame(maxWidth: .infinity)
@@ -155,6 +184,11 @@ struct QuestionCard: View {
     @Binding var selectedImage: UIImage?
     @Binding var imagePickerItem: PhotosPickerItem?
     let onClearImage: () -> Void
+    
+    @State private var showCameraPicker: Bool = false
+    @State private var showLibraryPicker: Bool = false
+    @State private var showSourceDialog: Bool = false
+    @State private var showNoCameraAlert: Bool = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -228,8 +262,10 @@ struct QuestionCard: View {
                     .padding(8)
                 }
             } else {
-                // Image Picker
-                PhotosPicker(selection: $imagePickerItem, matching: .images) {
+                // Tap to open native camera (with built-in library button). Fallback to Photos if no camera.
+                Button {
+                    showSourceDialog = true
+                } label: {
                     VStack(spacing: 12) {
                         Image(systemName: "camera.fill")
                             .font(.system(size: 32))
@@ -243,6 +279,30 @@ struct QuestionCard: View {
                     .frame(height: 120)
                     .background(Color(.systemGray6))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .fullScreenCover(isPresented: $showCameraPicker) {
+                    NativeCameraPicker(onImagePicked: { image in
+                        self.selectedImage = image
+                    })
+                    .ignoresSafeArea()
+                }
+                // Fallback Photos picker (used when the device has no camera)
+                .photosPicker(isPresented: $showLibraryPicker, selection: $imagePickerItem, matching: .images, preferredItemEncoding: .automatic)
+                .confirmationDialog("Add Photo", isPresented: $showSourceDialog, titleVisibility: .visible) {
+                    Button("Take Photo") {
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            showCameraPicker = true
+                        } else {
+                            showNoCameraAlert = true
+                        }
+                    }
+                    Button("Choose from Library") { showLibraryPicker = true }
+                    Button("Cancel", role: .cancel) {}
+                }
+                .alert("Camera Unavailable", isPresented: $showNoCameraAlert) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("This device doesn't have a camera available.")
                 }
             }
         }
@@ -265,4 +325,41 @@ struct CustomTextFieldStyle: TextFieldStyle {
         QuestionnaireView(category: .engine)
     }
     .environmentObject(HistoryViewModel())
+}
+
+// MARK: - Native Camera Picker
+struct NativeCameraPicker: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    var onImagePicked: (UIImage) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.delegate = context.coordinator
+        picker.sourceType = .camera
+        picker.allowsEditing = true // enable edit UI similar to your other app
+        picker.modalPresentationStyle = .fullScreen
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: NativeCameraPicker
+        init(_ parent: NativeCameraPicker) { self.parent = parent }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
+            if let edited = info[.editedImage] as? UIImage {
+                parent.onImagePicked(edited)
+            } else if let original = info[.originalImage] as? UIImage {
+                parent.onImagePicked(original)
+            }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
+        }
+    }
 }

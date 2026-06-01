@@ -1,4 +1,13 @@
+//
+//  ResultView.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/21/25.
+//
+
 import SwiftUI
+import Combine
+import UIKit
 
 // MARK: - Result View
 struct ResultView: View {
@@ -7,19 +16,29 @@ struct ResultView: View {
     let onNewDiagnosis: () -> Void
     
     @Environment(\.dismiss) private var dismiss
-    @State private var showShareSheet = false
+    
+    @State private var followUpText: String = ""
+    @State private var isSendingFollowUp: Bool = false
+    @State private var followUpError: String?
+    @State private var followUpExchanges: [(user: String, ai: String)] = []
+    
+    @State private var repairFixText: String = ""
+    @State private var isGeneratingNotes: Bool = false
+    @State private var repairNotes: String? = nil
+    @State private var repairNotesError: String? = nil
+    @State private var showCopyConfirmation: Bool = false
     
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                // Success Header
+
                 successHeader
-                
-                // AI Response
+
                 responseCard
                 
-                // Action Buttons
-                actionButtons
+                followUpSection
+                
+                repairOrderSection
             }
             .padding()
         }
@@ -30,14 +49,13 @@ struct ResultView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button("Done") {
-                    dismiss()
+                    // Call onNewDiagnosis which should handle navigation to root
+                    onNewDiagnosis()
                 }
             }
             
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    shareResult()
-                } label: {
+                ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
                 }
             }
@@ -95,6 +113,12 @@ struct ResultView: View {
                 .font(.body)
                 .foregroundColor(.primary)
                 .textSelection(.enabled)
+            
+            // AI Disclaimer Footer
+            Text("AI-generated. Verify with a certified technician.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .padding(.top, 8)
         }
         .padding()
         .background(Color(.systemBackground))
@@ -102,7 +126,7 @@ struct ResultView: View {
     }
     
     private var formattedResponse: AttributedString {
-        var attributed = AttributedString(aiResponse)
+        let attributed = AttributedString(aiResponse)
         
         // Basic markdown-like formatting
         // Bold text between ** **
@@ -112,59 +136,294 @@ struct ResultView: View {
         return attributed
     }
     
-    // MARK: - Action Buttons
-    private var actionButtons: some View {
-        VStack(spacing: 12) {
-            Button {
-                onNewDiagnosis()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus.circle.fill")
-                    Text("New Diagnosis")
+    // MARK: - Follow-Up Section
+    private var followUpSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                    .foregroundColor(category.color)
+                Text("Follow Up")
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                Spacer()
+            }
+
+            // Threaded follow-ups
+            if !followUpExchanges.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(followUpExchanges.enumerated()), id: \ .offset) { idx, exchange in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "person.fill")
+                                    .foregroundColor(.secondary)
+                                Text("You")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                            Text(exchange.user)
+                                .font(.body)
+                                .foregroundColor(.primary)
+                                .padding(8)
+                                .background(Color(.systemGray6))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                            HStack(spacing: 6) {
+                                Image(systemName: "brain.head.profile")
+                                    .foregroundColor(category.color)
+                                Text("Assistant")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(exchange.ai)
+                                    .font(.body)
+                                    .foregroundColor(.primary)
+                                    .textSelection(.enabled)
+                                
+                                Text("AI-generated. Verify with a certified technician.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(8)
+                            .background(Color(.systemBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+
+                        if idx != followUpExchanges.count - 1 {
+                            Divider().padding(.vertical, 4)
+                        }
+                    }
                 }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(category.color)
-                .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+
+            // Composer
+            VStack(alignment: .leading, spacing: 8) {
+                TextEditor(text: $followUpText)
+                    .frame(minHeight: 80)
+                    .padding(8)
+                    .background(Color(.systemGray6))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        Group {
+                            if followUpText.isEmpty {
+                                Text("Ask a follow-up question or provide new observations...")
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 16)
+                            }
+                        }, alignment: .topLeading
+                    )
+
+                if let error = followUpError {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text(error)
+                            .font(.caption)
+                            .foregroundColor(.primary)
+                    }
+                    .padding(8)
+                    .background(Color.orange.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                Button {
+                    Task { await sendFollowUp() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isSendingFollowUp {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        } else {
+                            Image(systemName: "paperplane.fill")
+                        }
+                        Text(isSendingFollowUp ? "Sending..." : "Send Follow Up")
+                            .font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background((!followUpText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSendingFollowUp) ? category.color : Color.gray)
+                    .foregroundColor(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .disabled(followUpText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSendingFollowUp)
+            }
+        }
+        .padding()
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+    
+    private func sendFollowUp() async {
+        followUpError = nil
+        isSendingFollowUp = true
+        let prompt = followUpText.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // Build conversational context: original AI answer + prior follow-ups
+        var context = aiResponse
+        for exchange in followUpExchanges {
+            context += "\n\nUser Follow-Up:\n\(exchange.user)\nAssistant Response:\n\(exchange.ai)"
+        }
+        
+        do {
+            let response = try await ChatGPTService.shared.sendFollowUp(
+                category: category,
+                previousAI: context,
+                followUp: prompt
+            )
+            followUpExchanges.append((user: prompt, ai: response))
+            followUpText = ""
+        } catch {
+            followUpError = error.localizedDescription
+        }
+        
+        isSendingFollowUp = false
+    }
+    
+    // MARK: - Repair Order Notes Section
+    private var repairOrderSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "wrench.and.screwdriver.fill")
+                    .foregroundColor(category.color)
+                Text("Generate Repair Order Notes")
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                Spacer()
+            }
+            
+            TextField("Describe the fix performed or planned (e.g., replaced ignition coil on cyl #3)", text: $repairFixText)
+                .textFieldStyle(.roundedBorder)
+            
+            if let error = repairNotesError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text(error)
+                        .font(.caption)
+                        .foregroundColor(.primary)
+                }
+                .padding(8)
+                .background(Color.orange.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
             
             Button {
-                dismiss()
+                Task { await generateRepairOrderNotes() }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "house.fill")
-                    Text("Back to Home")
+                    if isGeneratingNotes {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    } else {
+                        Image(systemName: "doc.text.fill")
+                    }
+                    Text(isGeneratingNotes ? "Generating..." : "Generate 3 C's")
+                        .font(.headline)
                 }
-                .font(.headline)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Color(.systemGray5))
-                .foregroundColor(.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .padding(.vertical, 12)
+                .background((!repairFixText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isGeneratingNotes) ? category.color : Color.gray)
+                .foregroundColor(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .disabled(repairFixText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGeneratingNotes)
+            
+            if let notes = repairNotes {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Result (≤500 chars)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Button {
+                            copyNotesToPasteboard()
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .foregroundColor(category.color)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    Text(notes)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                        .textSelection(.enabled)
+                        .padding()
+                        .background(Color(.systemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    
+                    if showCopyConfirmation {
+                        Text("Copied")
+                            .font(.caption)
+                            .foregroundColor(.green)
+                            .transition(.opacity)
+                    }
+                }
+                .padding(.top, 8)
             }
         }
+        .padding()
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
     
-    // MARK: - Share Function
-    private func shareResult() {
-        let shareText = """
-        AutoTech Assistant - Diagnostic Report
+    private func generateRepairOrderNotes() async {
+        repairNotesError = nil
+        isGeneratingNotes = true
+        
+        var context = aiResponse
+        for exchange in followUpExchanges {
+            context += "\n\nUser Follow-Up:\n\(exchange.user)\nAssistant Response:\n\(exchange.ai)"
+        }
+        
+        let fix = repairFixText.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        do {
+            let notes = try await ChatGPTService.shared.generateRepairOrderNotes(
+                category: category,
+                previousAIWithFollowups: context,
+                fix: fix
+            )
+            repairNotes = notes
+            repairNotesError = nil
+        } catch {
+            repairNotesError = error.localizedDescription
+        }
+        
+        isGeneratingNotes = false
+    }
+    
+    private func copyNotesToPasteboard() {
+        guard let notes = repairNotes else { return }
+        UIPasteboard.general.string = notes
+        showCopyConfirmation = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            showCopyConfirmation = false
+        }
+    }
+
+    
+    private var shareText: String {
+        var text = """
+        PocketForeman Assistant - Diagnostic Report
         Category: \(category.rawValue)
         
         \(aiResponse)
         """
         
-        let activityVC = UIActivityViewController(
-            activityItems: [shareText],
-            applicationActivities: nil
-        )
-        
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let rootVC = windowScene.windows.first?.rootViewController {
-            rootVC.present(activityVC, animated: true)
+        if !followUpExchanges.isEmpty {
+            text += "\n\nFollow-Ups:\n"
+            for (idx, ex) in followUpExchanges.enumerated() {
+                text += "\n\(idx + 1). You: \(ex.user)\nAssistant: \(ex.ai)\n"
+            }
         }
+        
+        if let notes = repairNotes {
+            text += "\n\nRepair Order Notes:\n\(notes)\n"
+        }
+        
+        return text
     }
 }
 

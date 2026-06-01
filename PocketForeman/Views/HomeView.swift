@@ -1,9 +1,19 @@
+//
+//  HomeView.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/21/25.
+//
+
+
 import SwiftUI
+import Combine
 
 // MARK: - Home View
 struct HomeView: View {
     @EnvironmentObject var historyViewModel: HistoryViewModel
     @State private var showHistory = false
+    @State private var showHelp = false
     
     private let columns = [
         GridItem(.flexible(), spacing: 16),
@@ -26,22 +36,22 @@ struct HomeView: View {
                 .padding()
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("AutoTech Assistant")
+            .navigationTitle("Pocket Foreman")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
-                        showHistory = true
+                        showHelp = true
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock.arrow.circlepath")
-                            Text("History")
-                        }
-                        .font(.subheadline.weight(.medium))
+                        Image(systemName: "questionmark.circle")
+                            .imageScale(.large)
                     }
                 }
             }
             .sheet(isPresented: $showHistory) {
                 HistoryView()
+            }
+            .sheet(isPresented: $showHelp) {
+                HelpView()
             }
         }
     }
@@ -63,19 +73,31 @@ struct HomeView: View {
     // MARK: - Quick Stats Section
     private var quickStatsSection: some View {
         HStack(spacing: 12) {
-            StatCard(
-                icon: "doc.text.magnifyingglass",
-                value: "\(historyViewModel.sessions.count)",
-                label: "Diagnostics",
-                color: .blue
-            )
-            
-            StatCard(
-                icon: "calendar",
-                value: todayCount,
-                label: "Today",
-                color: .green
-            )
+            Button {
+                showHistory = true
+            } label: {
+                StatCard(
+                    icon: "doc.text.magnifyingglass",
+                    value: "\(historyViewModel.sessions.count)",
+                    label: "Diagnostics",
+                    color: .blue
+                )
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            Button {
+                showHistory = true
+            } label: {
+                StatCard(
+                    icon: "calendar",
+                    value: todayCount,
+                    label: "Today",
+                    color: .green
+                )
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
         }
     }
     

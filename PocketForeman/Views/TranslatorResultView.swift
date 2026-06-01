@@ -28,9 +28,6 @@ struct TranslatorResultView: View {
                 
                 // Translation Card
                 translationCard
-                
-                // Action Buttons
-                actionButtons
             }
             .padding()
         }
@@ -41,7 +38,8 @@ struct TranslatorResultView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button("Done") {
-                    dismiss()
+                    // Call the onNewTranslation closure which should navigate back to home
+                    onNewTranslation()
                 }
             }
             
@@ -160,63 +158,16 @@ struct TranslatorResultView: View {
                     RoundedRectangle(cornerRadius: 10)
                         .stroke(Color.green.opacity(0.3), lineWidth: 1)
                 )
+            
+            // AI Disclaimer Footer
+            Text("AI-generated. Verify with a certified technician.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .padding(.top, 8)
         }
         .padding()
         .background(Color(.systemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-    
-    // MARK: - Action Buttons
-    private var actionButtons: some View {
-        VStack(spacing: 12) {
-            // Copy Button (Primary Action)
-            Button {
-                copyTranslation()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "doc.on.doc.fill")
-                    Text("Copy Translation")
-                        .font(.headline)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Color.green)
-                .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-            
-            // New Translation Button
-            Button {
-                onNewTranslation()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "plus.circle.fill")
-                    Text("Translate Another")
-                        .font(.headline)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Color.blue)
-                .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-            
-            // Back to Home Button
-            Button {
-                dismiss()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "house.fill")
-                    Text("Back to Home")
-                }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Color(.systemGray5))
-                .foregroundColor(.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-        }
     }
     
     // MARK: - Helper Methods

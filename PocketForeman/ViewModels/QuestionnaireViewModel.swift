@@ -1,6 +1,14 @@
+//
+//  QuestionnaireViewModel.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/21/25.
+//
+
 import Foundation
 import SwiftUI
 import PhotosUI
+import Combine
 
 // MARK: - Questionnaire ViewModel
 @MainActor
@@ -31,8 +39,14 @@ class QuestionnaireViewModel: ObservableObject {
     init(category: DiagnosticCategory) {
         self.category = category
         // Initialize responses dictionary
-        for question in category.questions {
-            responses[question.id] = ""
+        for (index, question) in category.questions.enumerated() {
+            if category == .general && index == 0 && question.id == "gen_1" {
+                responses[question.id] = "What are the recommended maintenance intervals for this vehicle and mileage"
+            } else if category == .translator {
+                responses[question.id] = ""
+            } else {
+                responses[question.id] = ""
+            }
         }
     }
     
@@ -108,6 +122,11 @@ class QuestionnaireViewModel: ObservableObject {
     
     // MARK: - Helper Methods
     private func extractVehicleInfo() -> String {
+        // For translator, we don't need vehicle info
+        if category == .translator {
+            return "Translation Service"
+        }
+        
         // Try to find vehicle info from responses (usually question 2 or 3)
         for question in questions {
             if question.text.lowercased().contains("vehicle") || question.text.lowercased().contains("make") {
@@ -125,8 +144,14 @@ class QuestionnaireViewModel: ObservableObject {
     }
     
     func resetForm() {
-        for question in questions {
-            responses[question.id] = ""
+        for (index, question) in questions.enumerated() {
+            if category == .general && index == 0 && question.id == "gen_1" {
+                responses[question.id] = "What are the recommended maintenance intervals for this vehicle and mileage"
+            } else if category == .translator {
+                responses[question.id] = ""
+            } else {
+                responses[question.id] = ""
+            }
         }
         selectedImage = nil
         imagePickerItem = nil

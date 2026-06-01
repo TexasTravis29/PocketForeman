@@ -4,4 +4,10 @@
    <FileRef
       location = "self:">
    </FileRef>
+   <FileRef
+      location = "group:PrivacyInfo.xcprivacy">
+   </FileRef>
+   <FileRef
+      location = "group:AIDisclaimerModal.swift">
+   </FileRef>
 </Workspace>

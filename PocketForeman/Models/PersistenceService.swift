@@ -1,3 +1,11 @@
+//
+//  PersistenceService.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/21/25.
+//
+
+
 import Foundation
 
 // MARK: - Persistence Service
@@ -15,7 +23,10 @@ class PersistenceService {
             let data = try JSONEncoder().encode(sessions)
             defaults.set(data, forKey: sessionsKey)
         } catch {
+            // Handle save error silently or log appropriately
+            #if DEBUG
             print("Failed to save sessions: \(error)")
+            #endif
         }
     }
     
@@ -29,7 +40,9 @@ class PersistenceService {
             let sessions = try JSONDecoder().decode([DiagnosticSession].self, from: data)
             return sessions.sorted { $0.timestamp > $1.timestamp }
         } catch {
+            #if DEBUG
             print("Failed to load sessions: \(error)")
+            #endif
             return []
         }
     }

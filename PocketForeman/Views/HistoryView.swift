@@ -1,4 +1,14 @@
+//
+//  HistoryView.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/21/25.
+//
+
+
 import SwiftUI
+import Combine
+import UIKit
 
 // MARK: - History View
 struct HistoryView: View {
@@ -216,9 +226,7 @@ struct HistoryDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    shareSession()
-                } label: {
+                ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
                 }
             }
@@ -314,10 +322,9 @@ struct HistoryDetailView: View {
         }
     }
     
-    // MARK: - Share Function
-    private func shareSession() {
-        let shareText = """
-        AutoTech Assistant - Diagnostic Report
+    private var shareText: String {
+        var text = """
+        PocketForeman Assistant - Diagnostic Report
         Vehicle: \(session.vehicleInfo)
         Category: \(session.category.rawValue)
         Date: \(session.formattedDate)
@@ -325,16 +332,19 @@ struct HistoryDetailView: View {
         AI Diagnosis:
         \(session.aiResponse)
         """
-        
-        let activityVC = UIActivityViewController(
-            activityItems: [shareText],
-            applicationActivities: nil
-        )
-        
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let rootVC = windowScene.windows.first?.rootViewController {
-            rootVC.present(activityVC, animated: true)
+
+        // Include non-empty user responses
+        let nonEmpty = session.responses.filter { !$0.answer.isEmpty }
+        if !nonEmpty.isEmpty {
+            text += "\n\nYour Input:\n"
+            for r in nonEmpty {
+                if let q = session.category.questions.first(where: { $0.id == r.questionId }) {
+                    text += "\n- \(q.text)\n\(r.answer)\n"
+                }
+            }
         }
+
+        return text
     }
 }
 

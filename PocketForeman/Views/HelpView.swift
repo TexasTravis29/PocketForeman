@@ -1,4 +1,12 @@
 //
+//  HelpView.swift
+//  PocketForeman
+//
+//  Created by Travis Todd on 11/26/25.
+//
+
+
+//
 
 import SwiftUI
 
